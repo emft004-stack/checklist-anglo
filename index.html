@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Checklist Veicular Anglo</title>
-<meta name="app-version" content="01.15">
+<meta name="app-version" content="01.16">
 <meta name="theme-color" content="#1f6b4a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -686,7 +686,7 @@ function prepararParaPDF(){
     thead.appendChild(tr);t.appendChild(thead);t.appendChild(elemento("tbody"));
     return t;
   }
-  var titulo=elemento("h1","EMFLORTEC ENGENHARIA | CHECKLIST VEICULAR ANGLO","font-size:18px;text-align:center;margin:0 0 10px;color:#1f6b4a;");
+  var titulo=elemento("h1","EMFLORTEC ENGENHARIA | CHECKLIST VEICULAR ANGLO | VERSÃO DO APP v"+VERSAO_APP,"font-size:18px;text-align:center;margin:0 0 10px;color:#1f6b4a;");
   stage.appendChild(titulo);
   var dados=tabela(["Identificação","Dados","Identificação","Dados","Identificação","Dados"]);
   [
@@ -827,7 +827,6 @@ function gerarPDF(){
 function placaLimpa(){return (($('tag').value||"").toUpperCase().replace(/[^A-Z0-9_-]/g,""))||"SEM PLACA";}
 function dataArquivo(){var v=($('dataass')&&$('dataass').value)||"";var m=v.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return m[3]+"-"+m[2]+"-"+m[1];var d=new Date();return ("0"+d.getDate()).slice(-2)+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+d.getFullYear();}
 function horaArquivo(){var d=new Date();return ("0"+d.getHours()).slice(-2)+"-"+("0"+d.getMinutes()).slice(-2);}
-function horaArquivoSeg(){var d=new Date();return ("0"+d.getHours()).slice(-2)+"-"+("0"+d.getMinutes()).slice(-2)+"-"+("0"+d.getSeconds()).slice(-2);}
 function nomeBase(){return "CHECKLIST - "+tipoVeiculo+" - "+placaLimpa()+" - "+dataArquivo();}
 function nomeArquivoPDF(){return nomeBase()+".pdf";}
 function mostrarMsg(t){
@@ -869,12 +868,19 @@ function compartilharPDFPronto(automatico){
     console.error("Falha ao compartilhar o PDF.",err);
     baixarComOrientacao((err&&err.name)||"erro");
   }
+  function compartilhamentoConcluido(){
+    if(versao!==versaoDadosChecklist){
+      mostrarMsg("Os dados foram alterados durante o compartilhamento. O checklist foi mantido; gere o PDF novamente antes de compartilhar.");
+      return;
+    }
+    limparFormulario();
+  }
   if(!podeCompartilhar([arquivo])){
     baixarComOrientacao("este aparelho não aceita esse arquivo");
     return;
   }
   try{
-    Promise.resolve(navigator.share({files:[arquivo],title:nomeBase(),text:nomeBase()})).catch(falhaCompartilhamento);
+    Promise.resolve(navigator.share({files:[arquivo],title:nomeBase(),text:nomeBase()})).then(compartilhamentoConcluido,falhaCompartilhamento);
   }catch(err){
     falhaCompartilhamento(err);
   }
@@ -938,8 +944,8 @@ function enviarArquivoDrive(pasta,arq,aoAvancar){
   }
   return proxima();
 }
-function listaArquivosDrive(pdfBase64,pdfNome){
-  var lista=[{nome:pdfNome||nomeArquivoPDF(),mime:"application/pdf",dados:pdfBase64}];
+function listaArquivosDrive(pdfBase64){
+  var lista=[{nome:nomeArquivoPDF(),mime:"application/pdf",dados:pdfBase64}];
   SLOTS_VEICULO.forEach(function(slot){
     if(fotosVeiculo[slot.key])lista.push({nome:"veiculo-"+slot.key+".jpg",mime:"image/jpeg",dados:fotosVeiculo[slot.key].split(",")[1]||""});
   });
@@ -1110,13 +1116,13 @@ $("btnEnviar").onclick=function(){
   if(!validar()) return;
   var btn=this;btn.disabled=true;
   $("msg").style.display="none";
-  var versao=versaoDadosChecklist,pasta=nomeBase()+" - "+horaArquivo(),pdfNome=nomeBase()+" - "+horaArquivoSeg()+".pdf";
+  var versao=versaoDadosChecklist,pasta=nomeBase()+" - "+horaArquivo(),pdfNome=nomeArquivoPDF();
   btn.textContent="⏳ Gerando PDF...";
   gerarPDF().then(function(blob){
     if(versao!==versaoDadosChecklist) throw new Error("Os dados foram alterados durante a geração. Prepare o PDF novamente.");
     var id="chk-"+Date.now()+"-"+Math.random().toString(36).slice(2,12);
-    var arquivos=listaArquivosDrive("",pdfNome);
-    arquivos.push({nome:pdfNome.replace(/\.pdf$/i,".csv"),mime:"text/csv;charset=utf-8",dados:"",destino:"csv"});
+    var arquivos=listaArquivosDrive("");
+    arquivos.push({nome:"checklist-"+id+".csv",mime:"text/csv;charset=utf-8",dados:"",destino:"csv"});
     var csvBlob=new Blob([gerarCSV(id,pasta)],{type:"text/csv;charset=utf-8"});
     arquivoPDFPronto=criarArquivo(blob,pdfNome,"application/pdf");
     envioDrivePDF={blob:blob,csvBlob:csvBlob,salvo:false,salvando:false,item:{id:id,pasta:pasta,pdfNome:pdfNome,arquivos:arquivos,criado:Date.now()}};
@@ -1151,7 +1157,15 @@ resumoFila().then(function(){processarFila();});
 
 /* PWA: funcionamento offline e instalação na tela inicial */
 if("serviceWorker" in navigator){
-  window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(e){console.warn("SW não registrado",e)})});
+  window.addEventListener("load",function(){
+    var jaControlado=!!navigator.serviceWorker.controller;
+    if(jaControlado){
+      navigator.serviceWorker.addEventListener("controllerchange",function(){window.location.reload()},{once:true});
+    }
+    navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(function(registro){
+      return registro.update();
+    }).catch(function(e){console.warn("SW não registrado/atualizado",e)});
+  });
 }
 </script>
 </body>

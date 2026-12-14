@@ -28,6 +28,26 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+  const url = new URL(e.request.url);
+  if (url.origin === self.location.origin) {
+    const rede = fetch(e.request);
+    e.respondWith(
+      rede.catch(() => caches.match(e.request, { ignoreSearch: true }).then((emCache) => {
+        if (emCache) return emCache;
+        if (e.request.mode === "navigate") return caches.match("./index.html");
+        return Response.error();
+      }))
+    );
+    e.waitUntil(
+      rede.then((resp) => {
+        if (resp && resp.ok) {
+          const copia = resp.clone();
+          return caches.open(VERSAO).then((c) => c.put(e.request, copia));
+        }
+      }).catch(() => {})
+    );
+    return;
+  }
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then((emCache) => {
       const rede = fetch(e.request).then((resp) => {
